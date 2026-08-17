@@ -1,156 +1,177 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { 
   FileText, 
   Plus, 
-  Search, 
-  Clock, 
+  Copy, 
   CheckCircle2, 
-  AlertCircle, 
-  MoreVertical, 
-  User, 
-  LogOut,
-  ChevronRight
+  Clock, 
+  ExternalLink, 
+  Loader2,
+  Users
 } from "lucide-react";
 
-export default function DashboardPage() {
-  const [searchQuery, setSearchQuery] = useState("");
+interface Recipient {
+  name: string;
+  email: string;
+  status: "pending" | "signed";
+}
 
-  // Sample data matching the document workflow preview
-  const recentDocs = [
-    { id: "1", name: "NDA_Agreement_v3.pdf", recipient: "Sarah Chen", date: "2 mins ago", status: "Signed", color: "bg-cyan-50 text-cyan-700 border-cyan-200" },
-    { id: "2", name: "ServiceContract_Q4.pdf", recipient: "Marcus Webb", date: "18 mins ago", status: "Pending", color: "bg-amber-50 text-amber-700 border-amber-200" },
-    { id: "3", name: "EmploymentOffer_J.Lee.pdf", recipient: "Jamie Lee", date: "1 hour ago", status: "Viewed", color: "bg-purple-50 text-purple-700 border-purple-200" },
-    { id: "4", name: "Vendor_Agreement_Final.pdf", recipient: "Alex Rivera", date: "1 day ago", status: "Signed", color: "bg-cyan-50 text-cyan-700 border-cyan-200" },
-  ];
+interface DocumentItem {
+  _id: string;
+  title: string;
+  status: "draft" | "in_progress" | "completed";
+  recipients: Recipient[];
+  createdAt: string;
+}
+
+export default function DashboardPage() {
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function fetchDocs() {
+      try {
+        const res = await fetch("/api/documents");
+        const data = await res.json();
+        if (res.ok) {
+          setDocuments(data.documents || []);
+        }
+      } catch (err) {
+        console.error("Failed to load documents", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchDocs();
+  }, []);
+
+  const copySigningLink = (docId: string) => {
+    const link = `${window.location.origin}/sign/${docId}`;
+    navigator.clipboard.writeText(link);
+    setCopiedId(docId);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
 
   return (
-    <div className="min-h-screen bg-white text-zinc-900 font-sans selection:bg-cyan-100 selection:text-cyan-900">
-      
-      {/* 1. TOP NAVBAR */}
-      <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/80 backdrop-blur-md px-6 lg:px-12 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-8">
-          <Link href="/dashboard" className="flex items-center gap-2 font-bold text-xl tracking-tight text-zinc-900">
-            <div className="h-8 w-8 bg-gradient-to-tr from-cyan-500 to-blue-600 rounded-lg flex items-center justify-center shadow-md shadow-cyan-500/20">
-              <span className="text-white font-extrabold text-lg">C</span>
-            </div>
-            Cosign
-          </Link>
+    <main className="p-8 max-w-6xl mx-auto w-full">
 
-          <nav className="hidden md:flex items-center gap-6 text-sm text-zinc-600 font-medium">
-            <Link href="/dashboard" className="text-zinc-900 font-semibold">Documents</Link>
-            <Link href="#" className="hover:text-zinc-900 transition">Templates</Link>
-            <Link href="#" className="hover:text-zinc-900 transition">Settings</Link>
-          </nav>
+      {/* Main Content */}
+      {loading ? (
+        <div className="flex items-center justify-center h-64">
+          <Loader2 className="w-8 h-8 animate-spin text-sky-500" />
         </div>
-
-        <div className="flex items-center gap-4">
-          <button className="h-9 w-9 bg-zinc-100 border border-zinc-200 rounded-full flex items-center justify-center text-zinc-700 hover:bg-zinc-200 transition">
-            <User className="h-4 w-4" />
-          </button>
-          <Link href="/login" className="text-zinc-500 hover:text-zinc-800 p-2 transition">
-            <LogOut className="h-4 w-4" />
-          </Link>
-        </div>
-      </header>
-
-      {/* 2. DASHBOARD BODY */}
-      <main className="max-w-7xl mx-auto px-6 lg:px-12 py-8 space-y-8">
-        
-        {/* Welcome & Primary CTA Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-6">
+      ) : documents.length === 0 ? (
+        <div className="border border-dashed border-slate-300 rounded-2xl p-12 text-center bg-white space-y-4 shadow-sm">
+          <div className="w-12 h-12 bg-sky-50 rounded-full flex items-center justify-center mx-auto text-sky-500">
+            <FileText className="w-6 h-6" />
+          </div>
           <div>
-            <h1 className="text-3xl font-serif font-normal text-zinc-900 tracking-tight">Your Workspace</h1>
-            <p className="text-xs text-zinc-500 mt-1">Manage, track, and send your legally binding agreements.</p>
+            <h3 className="font-semibold text-lg text-slate-900">No documents sent yet</h3>
+            <p className="text-sm text-slate-500">Upload your first PDF to collect e-signatures.</p>
           </div>
-
-          <button className="bg-cyan-500 hover:bg-cyan-600 text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition flex items-center justify-center gap-2 shadow-md shadow-cyan-500/20 self-start sm:self-auto cursor-pointer">
-            <Plus className="h-4 w-4" /> Send Document
-          </button>
+          <Link
+            href="/dashboard/send"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-sky-500 hover:bg-sky-600 text-xs font-semibold rounded-lg text-white shadow-md shadow-sky-500/20 transition-all"
+          >
+            <Plus className="w-3.5 h-3.5" /> Start First Workflow
+          </Link>
         </div>
+      ) : (
+        <div className="border border-slate-200 rounded-2xl bg-white overflow-hidden shadow-sm">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 uppercase tracking-wider">
+                <th className="py-4 px-6">Document</th>
+                <th className="py-4 px-6">Status</th>
+                <th className="py-4 px-6">Signers</th>
+                <th className="py-4 px-6">Created</th>
+                <th className="py-4 px-6 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {documents.map((doc) => {
+                const signedCount = doc.recipients.filter(
+                  (r) => r.status === "signed"
+                ).length;
+                const totalCount = doc.recipients.length;
 
-        {/* METRICS STATS GRID */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <div className="bg-zinc-50 border border-zinc-200 p-5 rounded-2xl space-y-2">
-            <div className="flex items-center justify-between text-zinc-500 text-xs font-medium">
-              <span>Total Sent</span>
-              <FileText className="h-4 w-4 text-zinc-400" />
-            </div>
-            <p className="text-3xl font-serif text-zinc-900 font-normal">12</p>
-          </div>
+                return (
+                  <tr key={doc._id} className="hover:bg-slate-50/80 transition-colors">
+                    {/* Document Title */}
+                    <td className="py-4 px-6 font-medium text-slate-900 flex items-center gap-3">
+                      <FileText className="w-5 h-5 text-sky-500 shrink-0" />
+                      <span className="truncate max-w-xs">{doc.title}</span>
+                    </td>
 
-          <div className="bg-zinc-50 border border-zinc-200 p-5 rounded-2xl space-y-2">
-            <div className="flex items-center justify-between text-amber-600 text-xs font-medium">
-              <span>Pending Signatures</span>
-              <Clock className="h-4 w-4 text-amber-500" />
-            </div>
-            <p className="text-3xl font-serif text-zinc-900 font-normal">3</p>
-          </div>
+                    {/* Status Badge */}
+                    <td className="py-4 px-6">
+                      {doc.status === "completed" ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-600 border border-emerald-200">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Completed
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-600 border border-amber-200">
+                          <Clock className="w-3.5 h-3.5" /> In Progress
+                        </span>
+                      )}
+                    </td>
 
-          <div className="bg-zinc-50 border border-zinc-200 p-5 rounded-2xl space-y-2">
-            <div className="flex items-center justify-between text-emerald-600 text-xs font-medium">
-              <span>Completed</span>
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-            </div>
-            <p className="text-3xl font-serif text-zinc-900 font-normal">9</p>
-          </div>
+                    {/* Signer Progress */}
+                    <td className="py-4 px-6 text-slate-500 text-xs">
+                      <div className="flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-slate-400" />
+                        <span>
+                          {signedCount} of {totalCount} signed
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Date */}
+                    <td className="py-4 px-6 text-slate-400 text-xs">
+                      {new Date(doc.createdAt).toLocaleDateString()}
+                    </td>
+
+                    {/* Actions */}
+                    <td className="py-4 px-6 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => copySigningLink(doc._id)}
+                          className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-medium flex items-center gap-1.5 shadow-sm transition-all"
+                          title="Copy Signing Link"
+                        >
+                          {copiedId === doc._id ? (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                              <span className="text-emerald-600 font-semibold">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy Link</span>
+                            </>
+                          )}
+                        </button>
+                        
+                        <Link
+                          href={`/sign/${doc._id}`}
+                          target="_blank"
+                          className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-600 border border-sky-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" /> Open
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-
-        {/* RECENT DOCUMENTS TABLE CONTAINER */}
-        <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-6 space-y-6 shadow-sm">
-          
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <h3 className="text-lg font-serif font-normal text-zinc-900">Recent Activity</h3>
-
-            {/* Search Input Filter */}
-            <div className="relative w-full sm:w-64">
-              <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input 
-                type="text" 
-                placeholder="Search document name..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-white border border-zinc-200 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-xl pl-9 pr-4 py-2 text-xs text-zinc-900 outline-none transition"
-              />
-            </div>
-          </div>
-
-          {/* Document Rows */}
-          <div className="space-y-3">
-            {recentDocs.map((doc) => (
-              <div 
-                key={doc.id} 
-                className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl bg-white border border-zinc-200 hover:border-zinc-300 transition gap-4 shadow-sm"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="h-10 w-10 rounded-xl bg-cyan-50 text-cyan-600 border border-cyan-100 flex items-center justify-center shrink-0">
-                    <FileText className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-semibold text-zinc-900">{doc.name}</h4>
-                    <p className="text-xs text-zinc-500">Recipient: {doc.recipient}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between sm:justify-end gap-6">
-                  <span className="text-xs text-zinc-400">{doc.date}</span>
-                  <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-md border ${doc.color}`}>
-                    {doc.status}
-                  </span>
-                  <button className="p-1.5 hover:bg-zinc-100 rounded-lg text-zinc-400 hover:text-zinc-700 transition">
-                    <MoreVertical className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-        </div>
-
-      </main>
-
-    </div>
+      )}
+    </main>
   );
 }
